@@ -1,0 +1,1 @@
+[![Netlify Status](https://api.netlify.com/api/v1/badges/fadac123-bb0a-46eb-b052-d1b217a3a744/deploy-status)](https://app.netlify.com/projects/unipass-bi/deploys)

@@ -1,0 +1,1459 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UniPass BI</title>
+
+  <!-- ══ PWA — Manifest ══
+       Le manifest dit au navigateur que cette app est installable.
+       Il contient : nom, couleurs, icône, mode standalone. -->
+  <link rel="manifest" href="manifest.json">
+
+  <!-- Couleur de la barre de statut sur Android -->
+  <meta name="theme-color" content="#1e3a8a">
+
+  <!-- ══ PWA — iOS (iPhone/iPad) ══
+       Apple ne lit pas le manifest → on ajoute ces balises spéciales. -->
+  <!-- Dire à Safari que c'est une app installable -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <!-- Style de la barre de statut iOS -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <!-- Nom affiché sous l'icône iOS -->
+  <meta name="apple-mobile-web-app-title" content="UniPass BI">
+  <!-- Icône pour iPhone (SVG inline encodé en base64) -->
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%231e3a8a'/%3E%3Cpath d='M90 25L25 70v85h40V110h50v45h40V70z' fill='white'/%3E%3C/svg%3E">
+
+  <!-- ══ PWA — Windows (Edge) ══ -->
+  <meta name="msapplication-TileColor" content="#1e3a8a">
+
+  <!-- Tailwind CSS — inchangé -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Supabase — inchangé -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- QRCode.js : génère un QR code image à partir d'un texte -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+
+  <!-- Html5-QRCode : lit un QR code via la caméra du téléphone/ordinateur -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+</head>
+
+<body class="bg-gray-100 min-h-screen">
+
+  <!-- ══ BOUTON INSTALLATION PWA ══
+       Ce bouton est INVISIBLE par défaut (hidden).
+       Il apparaît automatiquement quand le navigateur détecte
+       que l'app peut être installée (événement beforeinstallprompt).
+       Sur iOS, le bouton affiche des instructions manuelles. -->
+  <div id="pwa-install-bar" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-50
+    bg-blue-900 text-white text-sm px-5 py-3 rounded-full shadow-xl
+    flex items-center gap-3 border border-blue-700">
+    <span>📲</span>
+    <span id="pwa-install-texte">Installer UniPass BI sur votre appareil</span>
+    <button
+      onclick="installerPWA()"
+      id="btn-installer"
+      class="bg-white text-blue-900 font-bold text-xs px-3 py-1.5 rounded-full"
+    >
+      Installer
+    </button>
+    <button
+      onclick="document.getElementById('pwa-install-bar').classList.add('hidden')"
+      class="text-blue-300 hover:text-white text-lg leading-none ml-1"
+      aria-label="Fermer"
+    >×</button>
+  </div>
+
+  <!-- ════════════════════════════════════════════════
+       ÉCRAN 1 — FORMULAIRE DE LOGIN
+       Identique à votre original, rien de changé.
+  ════════════════════════════════════════════════ -->
+  <div id="ecran-login" class="flex items-center justify-center h-screen">
+
+    <div class="bg-white p-6 rounded shadow w-96">
+
+      <h1 class="text-2xl font-bold mb-4 text-center">UniPass BI</h1>
+
+      <input
+        id="email"
+        type="email"
+        placeholder="Email"
+        class="w-full border p-2 mb-3 rounded"
+      >
+
+      <input
+        id="password"
+        type="password"
+        placeholder="Mot de passe"
+        class="w-full border p-2 mb-3 rounded"
+      >
+
+      <button
+        onclick="login()"
+        class="w-full bg-blue-600 text-white p-2 rounded"
+      >
+        Connexion
+      </button>
+
+      <p id="message" class="mt-4 text-center text-red-500"></p>
+
+    </div>
+  </div>
+
+
+  <!-- ════════════════════════════════════════════════
+       ÉCRAN 2 — DASHBOARD ADMIN
+  ════════════════════════════════════════════════ -->
+  <div id="ecran-admin" class="hidden min-h-screen bg-gray-50">
+
+    <div class="bg-blue-700 text-white px-6 py-4 flex justify-between items-center">
+      <div>
+        <span class="font-bold text-lg">UniPass BI</span>
+        <span class="ml-3 text-sm bg-blue-500 px-2 py-1 rounded">Admin</span>
+      </div>
+      <div class="flex items-center gap-4">
+        <!-- Affiche le rôle + email de l'utilisateur connecté -->
+        <span id="admin-info" class="text-sm opacity-80"></span>
+        <button onclick="logout()" class="bg-white text-blue-700 text-sm px-3 py-1 rounded font-semibold">
+          Déconnexion
+        </button>
+      </div>
+    </div>
+
+    <div class="p-8">
+      <h2 class="text-2xl font-bold mb-2 text-gray-800">Tableau de bord Administrateur</h2>
+      <p id="admin-email" class="text-sm text-gray-400 mb-6"></p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8">
+        <div class="bg-white rounded-lg shadow p-5 border-l-4 border-blue-500">
+          <p class="text-sm text-gray-500 mb-1">Étudiants</p>
+          <p id="admin-stat-etudiants" class="text-3xl font-bold text-gray-800">—</p>
+        </div>
+        <div class="bg-white rounded-lg shadow p-5 border-l-4 border-green-500">
+          <p class="text-sm text-gray-500 mb-1">Cours actifs</p>
+          <p id="admin-stat-cours" class="text-3xl font-bold text-gray-800">—</p>
+        </div>
+        <div class="bg-white rounded-lg shadow p-5 border-l-4 border-yellow-500">
+          <p class="text-sm text-gray-500 mb-1">Paiements validés</p>
+          <p id="admin-stat-paiements" class="text-3xl font-bold text-gray-800">—</p>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-lg shadow p-6">
+        <p class="text-gray-600">Bienvenue dans l'interface administrateur. Vous avez accès complet au système.</p>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ════════════════════════════════════════════════
+       ÉCRAN 3 — DASHBOARD PROF
+  ════════════════════════════════════════════════ -->
+  <div id="ecran-prof" class="hidden min-h-screen bg-gray-50">
+
+    <div class="bg-green-700 text-white px-6 py-4 flex justify-between items-center">
+      <div>
+        <span class="font-bold text-lg">UniPass BI</span>
+        <span class="ml-3 text-sm bg-green-500 px-2 py-1 rounded">Professeur</span>
+      </div>
+      <div class="flex items-center gap-4">
+        <span id="prof-info" class="text-sm opacity-80"></span>
+        <button onclick="logout()" class="bg-white text-green-700 text-sm px-3 py-1 rounded font-semibold">
+          Déconnexion
+        </button>
+      </div>
+    </div>
+
+    <div class="p-8">
+      <h2 class="text-2xl font-bold mb-2 text-gray-800">Tableau de bord Enseignant</h2>
+      <p id="prof-email" class="text-sm text-gray-400 mb-6"></p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-8">
+        <div class="bg-white rounded-lg shadow p-5 border-l-4 border-green-500">
+          <p class="text-sm text-gray-500 mb-1">Mes cours</p>
+          <p id="prof-stat-cours" class="text-3xl font-bold text-gray-800">—</p>
+        </div>
+        <div class="bg-white rounded-lg shadow p-5 border-l-4 border-blue-500">
+          <p class="text-sm text-gray-500 mb-1">Notes saisies</p>
+          <p id="prof-stat-notes" class="text-3xl font-bold text-gray-800">—</p>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-lg shadow p-6">
+        <h3 class="font-semibold text-gray-700 mb-4">Mes cours assignés</h3>
+        <div id="prof-liste-cours" class="text-gray-500 text-sm">Chargement…</div>
+      </div>
+
+      <!-- ══ SECTION SCANNER QR — PROF ══
+           Le prof clique sur "Scanner", la caméra s'ouvre,
+           il scanne le QR de l'étudiant, la présence est sauvegardée
+           dans IndexedDB (même sans internet) puis synchronisée. -->
+      <div class="bg-white rounded-lg shadow p-6 mt-6">
+
+        <!-- ── Ligne du haut : titre + indicateur ONLINE/OFFLINE ── -->
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="font-semibold text-gray-700">📷 Scanner présence étudiant</h3>
+          <!-- Indicateur qui change selon la connexion internet -->
+          <span id="indicateur-connexion" class="text-xs font-bold px-3 py-1 rounded-full">
+            🟢 ONLINE
+          </span>
+        </div>
+
+        <p class="text-xs text-gray-400 mb-4">
+          Les présences sont sauvegardées localement même sans internet,
+          puis synchronisées avec Supabase quand la connexion revient.
+        </p>
+
+        <!-- ── Barre de synchronisation : compteur + bouton ── -->
+        <div class="flex items-center gap-3 mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded">
+          <div class="flex-1">
+            <p class="text-xs text-yellow-700 font-semibold">
+              En attente de synchronisation :
+              <span id="offline-count" class="font-bold">0</span> présence(s)
+            </p>
+            <p class="text-xs text-yellow-500 mt-0.5">
+              Ces présences sont sauvegardées sur cet appareil.
+            </p>
+          </div>
+          <!-- Bouton SYNCHRONISER — envoie les données à Supabase -->
+          <button
+            onclick="synchroniserPresences()"
+            id="btn-sync"
+            class="bg-yellow-500 text-white text-xs px-3 py-1.5 rounded font-semibold whitespace-nowrap"
+          >
+            ☁️ Synchroniser
+          </button>
+        </div>
+
+        <!-- ── Message de résultat de la synchronisation ── -->
+        <div id="sync-resultat" class="hidden text-xs p-2 rounded mb-3"></div>
+
+        <!-- Bouton pour ouvrir / fermer la caméra -->
+        <button
+          onclick="toggleScanner()"
+          id="btn-scanner"
+          class="bg-green-600 text-white px-4 py-2 rounded font-semibold text-sm mb-4"
+        >
+          📷 Ouvrir la caméra
+        </button>
+
+        <!-- Zone où la caméra s'affichera -->
+        <div id="scanner-container" class="hidden mb-4">
+          <div id="qr-reader" style="width:100%;max-width:400px;margin:0 auto;"></div>
+        </div>
+
+        <!-- Résultat du dernier scan -->
+        <div id="scanner-resultat" class="hidden bg-green-50 border border-green-200 rounded p-4 mb-4">
+          <p id="scanner-status-msg" class="text-green-700 font-semibold text-sm">✅ Présence sauvegardée !</p>
+          <p id="scanner-nom" class="text-gray-700 mt-1"></p>
+          <p id="scanner-heure" class="text-gray-400 text-xs mt-1"></p>
+        </div>
+
+        <!-- Tableau des présences de la session -->
+        <h4 class="font-semibold text-gray-600 text-sm mb-2 mt-4">
+          Présences de la session en cours
+          <span id="presences-count" class="ml-2 bg-green-100 text-green-700 text-xs px-2 py-0.5 rounded">0</span>
+        </h4>
+        <div id="presences-liste" class="text-sm text-gray-400">
+          Aucune présence scannée pour l'instant.
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+
+  <!-- ════════════════════════════════════════════════
+       ÉCRAN 4 — DASHBOARD COMPTA
+  ════════════════════════════════════════════════ -->
+  <div id="ecran-compta" class="hidden min-h-screen bg-gray-50">
+
+    <div class="bg-yellow-600 text-white px-6 py-4 flex justify-between items-center">
+      <div>
+        <span class="font-bold text-lg">UniPass BI</span>
+        <span class="ml-3 text-sm bg-yellow-500 px-2 py-1 rounded">Comptabilité</span>
+      </div>
+      <div class="flex items-center gap-4">
+        <span id="compta-info" class="text-sm opacity-80"></span>
+        <button onclick="logout()" class="bg-white text-yellow-700 text-sm px-3 py-1 rounded font-semibold">
+          Déconnexion
+        </button>
+      </div>
+    </div>
+
+    <div class="p-8">
+      <h2 class="text-2xl font-bold mb-2 text-gray-800">Tableau de bord Comptabilité</h2>
+      <p id="compta-email" class="text-sm text-gray-400 mb-6"></p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8">
+        <div class="bg-white rounded-lg shadow p-5 border-l-4 border-green-500">
+          <p class="text-sm text-gray-500 mb-1">Validés</p>
+          <p id="compta-stat-valide" class="text-3xl font-bold text-gray-800">—</p>
+        </div>
+        <div class="bg-white rounded-lg shadow p-5 border-l-4 border-yellow-500">
+          <p class="text-sm text-gray-500 mb-1">En attente</p>
+          <p id="compta-stat-attente" class="text-3xl font-bold text-gray-800">—</p>
+        </div>
+        <div class="bg-white rounded-lg shadow p-5 border-l-4 border-red-500">
+          <p class="text-sm text-gray-500 mb-1">Rejetés</p>
+          <p id="compta-stat-rejete" class="text-3xl font-bold text-gray-800">—</p>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-lg shadow p-6 overflow-x-auto">
+        <h3 class="font-semibold text-gray-700 mb-4">Paiements récents</h3>
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left border-b text-gray-500">
+              <th class="pb-2 pr-4">Référence</th>
+              <th class="pb-2 pr-4">Montant</th>
+              <th class="pb-2 pr-4">Date</th>
+              <th class="pb-2">Statut</th>
+            </tr>
+          </thead>
+          <tbody id="compta-table">
+            <tr><td colspan="4" class="py-4 text-center text-gray-400">Chargement…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ════════════════════════════════════════════════
+       ÉCRAN 5 — DASHBOARD ÉTUDIANT
+  ════════════════════════════════════════════════ -->
+  <div id="ecran-etudiant" class="hidden min-h-screen bg-gray-50">
+
+    <div class="bg-pink-600 text-white px-6 py-4 flex justify-between items-center">
+      <div>
+        <span class="font-bold text-lg">UniPass BI</span>
+        <span class="ml-3 text-sm bg-pink-500 px-2 py-1 rounded">Étudiant</span>
+      </div>
+      <div class="flex items-center gap-4">
+        <span id="etudiant-info" class="text-sm opacity-80"></span>
+        <button onclick="logout()" class="bg-white text-pink-700 text-sm px-3 py-1 rounded font-semibold">
+          Déconnexion
+        </button>
+      </div>
+    </div>
+
+    <div class="p-8">
+      <h2 class="text-2xl font-bold mb-2 text-gray-800">Mon espace étudiant</h2>
+      <p id="etudiant-email" class="text-sm text-gray-400 mb-6"></p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8">
+        <div class="bg-white rounded-lg shadow p-5 border-l-4 border-pink-500">
+          <p class="text-sm text-gray-500 mb-1">Mes notes</p>
+          <p id="etudiant-stat-notes" class="text-3xl font-bold text-gray-800">—</p>
+        </div>
+        <div class="bg-white rounded-lg shadow p-5 border-l-4 border-green-500">
+          <p class="text-sm text-gray-500 mb-1">Présences</p>
+          <p id="etudiant-stat-presences" class="text-3xl font-bold text-gray-800">—</p>
+        </div>
+        <div class="bg-white rounded-lg shadow p-5 border-l-4 border-blue-500">
+          <p class="text-sm text-gray-500 mb-1">Paiements OK</p>
+          <p id="etudiant-stat-paiements" class="text-3xl font-bold text-gray-800">—</p>
+        </div>
+      </div>
+
+      <!-- ══ SECTION QR CODE ÉTUDIANT ══
+           Le QR code contient l'ID unique de l'étudiant.
+           Le prof le scanne pour enregistrer la présence. -->
+      <div class="bg-white rounded-lg shadow p-6 mb-6 text-center">
+        <h3 class="font-semibold text-gray-700 mb-1">Mon QR Code de présence</h3>
+        <p class="text-xs text-gray-400 mb-4">Montrez ce code au professeur pour pointer votre présence</p>
+
+        <!-- Carte identité étudiant -->
+        <div class="inline-block bg-gray-50 border rounded-lg p-4 mb-4">
+          <p id="qr-etudiant-nom" class="font-bold text-gray-800 text-lg"></p>
+          <p class="text-xs text-pink-500 font-semibold uppercase tracking-wide">Étudiant</p>
+        </div>
+
+        <!-- Le QR code sera généré ici par QRCode.js -->
+        <div id="qr-etudiant-container" class="flex justify-center mt-2"></div>
+
+        <p class="text-xs text-gray-300 mt-3" id="qr-etudiant-id"></p>
+      </div>
+
+      <div class="bg-white rounded-lg shadow p-6 overflow-x-auto">
+        <h3 class="font-semibold text-gray-700 mb-4">Mon bulletin de notes</h3>
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left border-b text-gray-500">
+              <th class="pb-2 pr-4">Cours</th>
+              <th class="pb-2 pr-4">Type</th>
+              <th class="pb-2 pr-4">Note</th>
+              <th class="pb-2">Semestre</th>
+            </tr>
+          </thead>
+          <tbody id="etudiant-table-notes">
+            <tr><td colspan="4" class="py-4 text-center text-gray-400">Chargement…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+
+  <script>
+
+  console.log("APP DEMARREE");
+
+  /* ── Configuration Supabase — identique à votre original ── */
+  const SUPABASE_URL      = "https://znnrhqfzzshlzlmttxwj.supabase.co";
+  const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpubnJocWZ6enNobHpsbXR0eHdqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgyNjU3NzksImV4cCI6MjA5Mzg0MTc3OX0.2Uv79pVaIZ4d8yzhPb9e0LMdUisC2fXNl5iSktJrs9Y";
+
+  /* Un seul createClient — identique à votre original */
+  const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  console.log("SUPABASE CONNECTE");
+
+
+  /* ══════════════════════════════════════════════════
+     UTILITAIRE : afficher un seul écran à la fois
+     Masque tout, puis affiche uniquement l'écran voulu.
+  ══════════════════════════════════════════════════ */
+  function afficherEcran(idEcran) {
+    ["ecran-login","ecran-admin","ecran-prof","ecran-compta","ecran-etudiant"]
+      .forEach(function(id) {
+        document.getElementById(id).classList.add("hidden");
+      });
+    document.getElementById(idEcran).classList.remove("hidden");
+  }
+
+
+  /* ══════════════════════════════════════════════════
+     RÉCUPÉRATION DU RÔLE
+     BUG CORRIGÉ : utilisait "session.user.id" au lieu
+     du paramètre "userId" reçu par la fonction.
+     Requête : SELECT role,nom,prenom FROM profils WHERE id = userId
+  ══════════════════════════════════════════════════ */
+  async function recupererRole(userId) {
+    console.log("Recuperation role pour :", userId);
+
+    const { data, error } = await supabaseClient
+      .from("profils")
+      .select("role, nom, prenom")
+      .eq("id", userId)   // ✅ CORRIGÉ : userId (paramètre), pas session.user.id
+      .single();
+
+    if (error) {
+      console.error("Erreur role :", error.message);
+      return null;
+    }
+
+    console.log("Profil recupere :", data);
+    return data; // { role: "admin", nom: "...", prenom: "..." }
+  }
+
+
+  /* ══════════════════════════════════════════════════
+     AFFICHAGE DU DASHBOARD SELON LE RÔLE
+     Appelée après login OU après restauration de session.
+     Affiche le rôle + l'email dans chaque dashboard.
+  ══════════════════════════════════════════════════ */
+  async function afficherDashboard(user, profil) {
+    var role      = profil.role;
+    var email     = user.email;
+    var nomComplet = (profil.prenom || "") + " " + (profil.nom || "");
+
+    console.log("Affichage dashboard pour role :", role);
+
+    /* Chaque dashboard reçoit : rôle affiché en badge + email */
+    if (role === "admin") {
+      document.getElementById("admin-info").innerText  = nomComplet;
+      document.getElementById("admin-email").innerText = "Connecté en tant que : " + email + "  |  Rôle : admin";
+      afficherEcran("ecran-admin");
+      chargerDonneesAdmin();
+
+    } else if (role === "prof") {
+      document.getElementById("prof-info").innerText  = nomComplet;
+      document.getElementById("prof-email").innerText = "Connecté en tant que : " + email + "  |  Rôle : prof";
+      afficherEcran("ecran-prof");
+      chargerDonneesProf(user.id);
+
+    } else if (role === "compta") {
+      document.getElementById("compta-info").innerText  = nomComplet;
+      document.getElementById("compta-email").innerText = "Connecté en tant que : " + email + "  |  Rôle : compta";
+      afficherEcran("ecran-compta");
+      chargerDonneesCompta();
+
+    } else if (role === "etudiant") {
+      document.getElementById("etudiant-info").innerText  = nomComplet;
+      document.getElementById("etudiant-email").innerText = "Connecté en tant que : " + email + "  |  Rôle : etudiant";
+      afficherEcran("ecran-etudiant");
+      chargerDonneesEtudiant(user.id);
+      /* Générer le QR code avec l'ID unique de l'étudiant */
+      genererQRCodeEtudiant(user.id, nomComplet);
+
+    } else {
+      /* Rôle inconnu dans la table profils */
+      document.getElementById("message").innerText =
+        "Role inconnu : \"" + role + "\". Contactez l'administrateur.";
+      afficherEcran("ecran-login");
+    }
+  }
+
+
+  /* ══════════════════════════════════════════════════
+     PROTECTION DE SESSION — vérifie au démarrage
+     Si l'utilisateur était déjà connecté (session dans
+     le localStorage), on le renvoie direct au dashboard
+     sans repasser par le formulaire de login.
+  ══════════════════════════════════════════════════ */
+  (async function verifierSessionExistante() {
+    console.log("Verification session existante...");
+
+    /* getSession() lit le localStorage — pas d'appel réseau */
+    var result = await supabaseClient.auth.getSession();
+    var session = result.data.session;
+
+    if (!session) {
+      /* Pas de session → afficher le login (comportement normal) */
+      console.log("Aucune session, affichage login");
+      afficherEcran("ecran-login");
+      return;
+    }
+
+    /* Session trouvée → récupérer le rôle et aller au dashboard */
+    console.log("Session existante trouvee pour :", session.user.email);
+    var profil = await recupererRole(session.user.id);
+
+    if (!profil) {
+      /* Profil absent dans la table profils → retour au login */
+      afficherEcran("ecran-login");
+      return;
+    }
+
+    await afficherDashboard(session.user, profil);
+  })(); /* Fonction immédiatement appelée au chargement de la page */
+
+
+  /* ══════════════════════════════════════════════════
+     FONCTION LOGIN — votre original, inchangé
+     Seul ajout : appel à afficherDashboard() après succès
+  ══════════════════════════════════════════════════ */
+  async function login() {
+
+    var email    = document.getElementById("email").value;
+    var password = document.getElementById("password").value;
+    var message  = document.getElementById("message");
+
+    message.innerText = "Connexion...";
+
+    /* Appel Supabase Auth — identique à votre original */
+    var result = await supabaseClient.auth.signInWithPassword({
+      email: email,
+      password: password
+    });
+
+    var data  = result.data;
+    var error = result.error;
+
+    if (error) {
+      console.log(error);
+      message.innerText = error.message;
+      return;
+    }
+
+    console.log(data);
+    message.innerText = "Connexion reussie !";
+
+    /* AJOUT : récupérer le rôle depuis profils, puis afficher le bon dashboard */
+    var profil = await recupererRole(data.session.user.id);
+
+    if (!profil) {
+      message.innerText = "Profil introuvable dans la table profils. Verifiez la colonne id.";
+      return;
+    }
+
+    await afficherDashboard(data.session.user, profil);
+  }
+
+
+  /* ══════════════════════════════════════════════════
+     LOGOUT — déconnecte et revient au login
+  ══════════════════════════════════════════════════ */
+  async function logout() {
+    console.log("Deconnexion...");
+    await supabaseClient.auth.signOut();
+    /* Vider le formulaire */
+    document.getElementById("email").value       = "";
+    document.getElementById("password").value    = "";
+    document.getElementById("message").innerText = "";
+    afficherEcran("ecran-login");
+    console.log("Deconnecte");
+  }
+
+
+  /* ══════════════════════════════════════════════════
+     DONNÉES ADMIN
+  ══════════════════════════════════════════════════ */
+  async function chargerDonneesAdmin() {
+    var r1 = await supabaseClient
+      .from("etudiants").select("*", { count: "exact", head: true });
+    var r2 = await supabaseClient
+      .from("cours").select("*", { count: "exact", head: true }).eq("actif", true);
+    var r3 = await supabaseClient
+      .from("paiements").select("*", { count: "exact", head: true }).eq("statut", "valide");
+
+    document.getElementById("admin-stat-etudiants").innerText = r1.count ?? "?";
+    document.getElementById("admin-stat-cours").innerText     = r2.count ?? "?";
+    document.getElementById("admin-stat-paiements").innerText = r3.count ?? "?";
+  }
+
+
+  /* ══════════════════════════════════════════════════
+     DONNÉES PROF
+  ══════════════════════════════════════════════════ */
+  async function chargerDonneesProf(userId) {
+    var rProf = await supabaseClient
+      .from("profs").select("id").eq("profil_id", userId).single();
+
+    if (!rProf.data) {
+      document.getElementById("prof-liste-cours").innerText = "Profil professeur introuvable.";
+      return;
+    }
+
+    var rCours = await supabaseClient
+      .from("cours").select("code, intitule, niveau, semestre")
+      .eq("prof_id", rProf.data.id);
+
+    document.getElementById("prof-stat-cours").innerText = rCours.data ? rCours.data.length : 0;
+
+    var rNotes = await supabaseClient
+      .from("notes").select("*", { count: "exact", head: true }).eq("saisie_par", userId);
+
+    document.getElementById("prof-stat-notes").innerText = rNotes.count ?? 0;
+
+    var liste = document.getElementById("prof-liste-cours");
+    if (!rCours.data || rCours.data.length === 0) {
+      liste.innerText = "Aucun cours assigne.";
+      return;
+    }
+    liste.innerHTML = rCours.data.map(function(c) {
+      return '<div class="flex justify-between border-b py-2">' +
+        '<span class="font-medium">' + c.code + ' — ' + c.intitule + '</span>' +
+        '<span class="text-gray-400 text-xs">' + c.niveau + ' · ' + c.semestre + '</span>' +
+      '</div>';
+    }).join("");
+  }
+
+
+  /* ══════════════════════════════════════════════════
+     DONNÉES COMPTA
+  ══════════════════════════════════════════════════ */
+  async function chargerDonneesCompta() {
+    var rV  = await supabaseClient.from("paiements").select("*", { count: "exact", head: true }).eq("statut", "valide");
+    var rA  = await supabaseClient.from("paiements").select("*", { count: "exact", head: true }).eq("statut", "en_attente");
+    var rR  = await supabaseClient.from("paiements").select("*", { count: "exact", head: true }).eq("statut", "rejete");
+
+    document.getElementById("compta-stat-valide").innerText  = rV.count ?? 0;
+    document.getElementById("compta-stat-attente").innerText = rA.count ?? 0;
+    document.getElementById("compta-stat-rejete").innerText  = rR.count ?? 0;
+
+    var rListe = await supabaseClient
+      .from("paiements").select("reference, montant, devise, date_paiement, statut")
+      .order("cree_le", { ascending: false }).limit(10);
+
+    var tbody   = document.getElementById("compta-table");
+    var couleurs = { valide: "bg-green-100 text-green-700", en_attente: "bg-yellow-100 text-yellow-700", rejete: "bg-red-100 text-red-700" };
+
+    if (!rListe.data || rListe.data.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4" class="py-4 text-center text-gray-400">Aucun paiement.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rListe.data.map(function(p) {
+      var badge = couleurs[p.statut] || "bg-gray-100 text-gray-600";
+      var date  = new Date(p.date_paiement).toLocaleDateString("fr-FR");
+      return '<tr class="border-b">' +
+        '<td class="py-2 pr-4 font-mono text-gray-400">' + (p.reference || "—") + '</td>' +
+        '<td class="py-2 pr-4">' + p.montant + ' ' + p.devise + '</td>' +
+        '<td class="py-2 pr-4 text-gray-400">' + date + '</td>' +
+        '<td class="py-2"><span class="text-xs px-2 py-0.5 rounded font-semibold ' + badge + '">' + p.statut + '</span></td>' +
+      '</tr>';
+    }).join("");
+  }
+
+
+  /* ══════════════════════════════════════════════════
+     DONNÉES ÉTUDIANT
+  ══════════════════════════════════════════════════ */
+  async function chargerDonneesEtudiant(userId) {
+    var rEtud = await supabaseClient
+      .from("etudiants").select("id").eq("profil_id", userId).single();
+
+    if (!rEtud.data) {
+      document.getElementById("etudiant-table-notes").innerHTML =
+        '<tr><td colspan="4" class="py-4 text-center text-gray-400">Dossier introuvable.</td></tr>';
+      return;
+    }
+
+    var etudId = rEtud.data.id;
+
+    var rN  = await supabaseClient.from("notes").select("*", { count: "exact", head: true }).eq("etudiant_id", etudId);
+    var rP  = await supabaseClient.from("presences").select("*", { count: "exact", head: true }).eq("etudiant_id", etudId).eq("statut", "present");
+    var rPa = await supabaseClient.from("paiements").select("*", { count: "exact", head: true }).eq("etudiant_id", etudId).eq("statut", "valide");
+
+    document.getElementById("etudiant-stat-notes").innerText     = rN.count  ?? 0;
+    document.getElementById("etudiant-stat-presences").innerText = rP.count  ?? 0;
+    document.getElementById("etudiant-stat-paiements").innerText = rPa.count ?? 0;
+
+    var rNotes = await supabaseClient
+      .from("notes").select("note, type_evaluation, semestre, cours(code, intitule)")
+      .eq("etudiant_id", etudId).order("semestre");
+
+    var tbody = document.getElementById("etudiant-table-notes");
+    if (!rNotes.data || rNotes.data.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4" class="py-4 text-center text-gray-400">Aucune note.</td></tr>';
+      return;
+    }
+
+    function couleurNote(n) {
+      if (n >= 14) return "text-green-600 font-bold";
+      if (n >= 10) return "text-yellow-600 font-bold";
+      return "text-red-600 font-bold";
+    }
+
+    tbody.innerHTML = rNotes.data.map(function(n) {
+      return '<tr class="border-b">' +
+        '<td class="py-2 pr-4">' + (n.cours ? n.cours.intitule : "—") + '</td>' +
+        '<td class="py-2 pr-4 text-gray-400">' + n.type_evaluation + '</td>' +
+        '<td class="py-2 pr-4 ' + couleurNote(n.note) + '">' + n.note + '/20</td>' +
+        '<td class="py-2 text-gray-400">' + n.semestre + '</td>' +
+      '</tr>';
+    }).join("");
+  }
+
+
+
+  /* ══════════════════════════════════════════════════
+     QR CODE ÉTUDIANT — génération
+     On encode l'ID Supabase de l'étudiant dans le QR.
+     Ce QR est unique car l'ID Supabase est unique.
+     Le prof le scanne pour identifier l'étudiant.
+  ══════════════════════════════════════════════════ */
+  function genererQRCodeEtudiant(userId, nomComplet) {
+
+    /* Afficher le nom sur la carte identité */
+    document.getElementById("qr-etudiant-nom").innerText = nomComplet;
+    document.getElementById("qr-etudiant-id").innerText  = "ID : " + userId;
+
+    /* Vider le conteneur si un ancien QR existait */
+    var container = document.getElementById("qr-etudiant-container");
+    container.innerHTML = "";
+
+    /* Créer le QR code avec QRCode.js
+       On encode un objet JSON : { id, nom } pour que le prof sache qui c'est */
+    var contenuQR = JSON.stringify({ id: userId, nom: nomComplet });
+
+    new QRCode(container, {
+      text: contenuQR,      /* texte encodé dans le QR */
+      width: 200,           /* taille en pixels */
+      height: 200,
+      colorDark: "#1f2937", /* couleur des carrés */
+      colorLight: "#ffffff" /* couleur du fond */
+    });
+
+    console.log("QR Code généré pour :", nomComplet);
+  }
+
+
+  /* ══════════════════════════════════════════════════
+     LISTE DES PRÉSENCES EN MÉMOIRE (tableau JS simple)
+     Pas de base de données pour l'instant.
+     Chaque entrée = { nom, heure, statut }
+  ══════════════════════════════════════════════════ */
+  var listPresences = []; /* tableau vide au départ */
+
+
+  /* ══════════════════════════════════════════════════
+     SCANNER QR — PROF
+     On utilise Html5QrcodeScanner pour accéder à la caméra.
+     Quand un QR est lu, onScanSuccess() est appelée.
+  ══════════════════════════════════════════════════ */
+  var scannerInstance = null; /* on garde l'instance pour pouvoir l'arrêter */
+  var scannerOuvert   = false;
+
+  function toggleScanner() {
+    /* Si le scanner est déjà ouvert → le fermer */
+    if (scannerOuvert) {
+      fermerScanner();
+    } else {
+      ouvrirScanner();
+    }
+  }
+
+  function ouvrirScanner() {
+    /* Afficher la zone caméra */
+    document.getElementById("scanner-container").classList.remove("hidden");
+    document.getElementById("btn-scanner").innerText = "⏹ Arrêter la caméra";
+    scannerOuvert = true;
+
+    /* Créer le scanner Html5QrcodeScanner
+       "qr-reader" = ID du div où la caméra s'affiche
+       fps = images par seconde analysées
+       qrbox = taille de la zone de scan (carré rouge) */
+    scannerInstance = new Html5QrcodeScanner(
+      "qr-reader",
+      { fps: 10, qrbox: { width: 250, height: 250 } },
+      false /* verbose = false = pas de logs excessifs */
+    );
+
+    /* Démarrer : onScanSuccess appelée quand QR détecté */
+    scannerInstance.render(onScanSuccess, onScanError);
+
+    console.log("Scanner ouvert");
+  }
+
+  function fermerScanner() {
+    if (scannerInstance) {
+      scannerInstance.clear(); /* arrête la caméra et vide le div */
+      scannerInstance = null;
+    }
+    document.getElementById("scanner-container").classList.add("hidden");
+    document.getElementById("btn-scanner").innerText = "📷 Ouvrir la caméra";
+    scannerOuvert = false;
+    console.log("Scanner fermé");
+  }
+
+  /* Appelée automatiquement quand un QR est lu avec succès */
+  function onScanSuccess(contenuQR) {
+    console.log("QR scanné :", contenuQR);
+
+    /* Fermer la caméra immédiatement après un scan réussi */
+    fermerScanner();
+
+    /* Décoder le contenu du QR : c'est un JSON { id, nom } */
+    var etudiant;
+    try {
+      etudiant = JSON.parse(contenuQR);
+    } catch(e) {
+      /* Si ce n'est pas un JSON valide, utiliser le texte brut comme nom */
+      etudiant = { id: contenuQR, nom: contenuQR };
+    }
+
+    /* Heure actuelle formatée en français */
+    var maintenant = new Date();
+    var heure = maintenant.toLocaleTimeString("fr-FR", {
+      hour: "2-digit", minute: "2-digit", second: "2-digit"
+    });
+
+    /* Nom à afficher */
+    var nom = etudiant.nom || etudiant.id;
+
+    /* Afficher le résultat du scan */
+    document.getElementById("scanner-resultat").classList.remove("hidden");
+    document.getElementById("scanner-nom").innerText   = "👤 " + nom;
+    document.getElementById("scanner-heure").innerText = "⏰ " + maintenant.toISOString() + "  |  Statut : Présent";
+
+    /* Ajouter dans le tableau JS en mémoire (pour l'affichage immédiat) */
+    listPresences.push({
+      nom:    nom,
+      heure:  heure,
+      statut: "Présent"
+    });
+
+    /* ── NOUVEAU : sauvegarder dans IndexedDB ──
+       On crée l'objet à stocker avec toutes les infos utiles */
+    var enregistrement = {
+      etudiant_id: etudiant.id || contenuQR, /* ID Supabase de l'étudiant */
+      nom:         nom,
+      cours_id:    null,      /* pas encore sélectionné — à améliorer plus tard */
+      timestamp:   maintenant.toISOString(), /* date/heure exacte en format universel */
+      statut:      "present", /* valeur attendue par la table Supabase presences */
+      synced:      false      /* false = pas encore envoyé à Supabase */
+    };
+
+    /* Sauvegarder dans IndexedDB et mettre à jour l'affichage */
+    sauvegarderPresenceOffline(enregistrement).then(function() {
+      /* Mettre à jour le message selon si on est online ou offline */
+      var msgEl = document.getElementById("scanner-status-msg");
+      if (navigator.onLine) {
+        msgEl.innerText = "✅ Présence sauvegardée (online) !";
+      } else {
+        msgEl.innerText = "💾 Présence sauvegardée offline !";
+      }
+      /* Rafraîchir le compteur offline */
+      rafraichirCompteurOffline();
+    });
+
+    /* Mettre à jour l'affichage du tableau des présences */
+    afficherListePresences();
+  }
+
+  /* Appelée si le scan échoue (pas grave, on réessaie automatiquement) */
+  function onScanError(erreur) {
+    /* On ne fait rien ici pour ne pas spammer la console */
+  }
+
+  /* Affiche le tableau des présences enregistrées dans la session */
+  function afficherListePresences() {
+    var conteneur = document.getElementById("presences-liste");
+    var compteur  = document.getElementById("presences-count");
+
+    /* Mettre à jour le compteur */
+    compteur.innerText = listPresences.length;
+
+    if (listPresences.length === 0) {
+      conteneur.innerHTML = '<p class="text-gray-400">Aucune présence scannée.</p>';
+      return;
+    }
+
+    /* Construire le tableau HTML */
+    var html = '<table class="w-full text-sm">';
+    html += '<thead><tr class="text-left border-b text-gray-400">';
+    html += '<th class="pb-2 pr-4">Étudiant</th><th class="pb-2 pr-4">Heure</th><th class="pb-2">Statut</th>';
+    html += '</tr></thead><tbody>';
+
+    /* Parcourir les présences dans l'ordre inverse (dernière en haut) */
+    for (var i = listPresences.length - 1; i >= 0; i--) {
+      var p = listPresences[i];
+      html += '<tr class="border-b">';
+      html += '<td class="py-2 pr-4 font-medium">' + p.nom + '</td>';
+      html += '<td class="py-2 pr-4 text-gray-400">' + p.heure + '</td>';
+      html += '<td class="py-2"><span class="bg-green-100 text-green-700 text-xs px-2 py-0.5 rounded font-semibold">' + p.statut + '</span></td>';
+      html += '</tr>';
+    }
+
+    html += '</tbody></table>';
+    conteneur.innerHTML = html;
+  }
+
+
+
+  /* ╔══════════════════════════════════════════════════════════╗
+     ║           SYSTÈME OFFLINE — IndexedDB                   ║
+     ║                                                         ║
+     ║  C'est quoi IndexedDB ?                                 ║
+     ║  Imagine un petit classeur sur ton ordinateur/téléphone.║
+     ║  Chaque tiroir = une "table" (comme dans Supabase).     ║
+     ║  Tu peux y mettre des données même sans internet.       ║
+     ║  Elles restent là même si tu fermes le navigateur.      ║
+     ║  Quand internet revient, tu envoies tout à Supabase.    ║
+     ╚══════════════════════════════════════════════════════════╝ */
+
+
+  /* ──────────────────────────────────────────────────────
+     ÉTAPE 1 — Ouvrir la base IndexedDB
+     C'est comme ouvrir le classeur.
+     On lui donne un nom et un numéro de version.
+     Si le classeur n'existe pas encore, le navigateur le crée.
+  ────────────────────────────────────────────────────── */
+  var dbOffline = null; /* on stockera ici la connexion au classeur */
+
+  function ouvrirIndexedDB() {
+    return new Promise(function(resolve, reject) {
+
+      /* indexedDB.open("nom", version) = ouvrir ou créer le classeur */
+      var demande = indexedDB.open("unipass_offline_db", 1);
+
+      /* onupgradeneeded = appelé uniquement lors de la 1ère création
+         C'est ici qu'on crée les tiroirs (object stores = tables) */
+      demande.onupgradeneeded = function(event) {
+        var db = event.target.result;
+        console.log("IndexedDB : création du tiroir presences_offline...");
+
+        /* Créer le tiroir "presences_offline"
+           keyPath: "id" = chaque entrée aura un id auto-incrémenté
+           autoIncrement: true = le numéro augmente tout seul */
+        if (!db.objectStoreNames.contains("presences_offline")) {
+          db.createObjectStore("presences_offline", {
+            keyPath: "id",
+            autoIncrement: true
+          });
+        }
+        console.log("IndexedDB : tiroir créé !");
+      };
+
+      /* onsuccess = le classeur est ouvert et prêt */
+      demande.onsuccess = function(event) {
+        dbOffline = event.target.result;
+        console.log("IndexedDB : classeur ouvert ✅");
+        resolve(dbOffline);
+      };
+
+      /* onerror = quelque chose s'est mal passé */
+      demande.onerror = function(event) {
+        console.error("IndexedDB : erreur ouverture :", event.target.error);
+        reject(event.target.error);
+      };
+    });
+  }
+
+  /* Ouvrir IndexedDB dès que la page charge */
+  ouvrirIndexedDB();
+
+
+  /* ──────────────────────────────────────────────────────
+     ÉTAPE 2 — Sauvegarder une présence dans IndexedDB
+     C'est comme mettre une feuille dans un tiroir du classeur.
+     La feuille contient : nom, ID, heure, synced = false
+  ────────────────────────────────────────────────────── */
+  function sauvegarderPresenceOffline(enregistrement) {
+    return new Promise(function(resolve, reject) {
+
+      if (!dbOffline) {
+        console.error("IndexedDB pas encore ouvert !");
+        reject("DB non ouverte");
+        return;
+      }
+
+      /* transaction = une opération sur le classeur
+         "presences_offline" = nom du tiroir
+         "readwrite" = on veut lire ET écrire */
+      var transaction = dbOffline.transaction(["presences_offline"], "readwrite");
+
+      /* Récupérer le tiroir dans cette transaction */
+      var tiroir = transaction.objectStore("presences_offline");
+
+      /* add(data) = mettre la feuille dans le tiroir */
+      var ajout = tiroir.add(enregistrement);
+
+      ajout.onsuccess = function() {
+        console.log("Présence sauvegardée offline ✅ :", enregistrement.nom);
+        resolve();
+      };
+
+      ajout.onerror = function(e) {
+        console.error("Erreur sauvegarde offline :", e.target.error);
+        reject(e.target.error);
+      };
+    });
+  }
+
+
+  /* ──────────────────────────────────────────────────────
+     ÉTAPE 3 — Lire toutes les présences non synchronisées
+     C'est comme chercher toutes les feuilles dans le tiroir
+     qui ont encore "synced = false" (pas encore envoyées).
+  ────────────────────────────────────────────────────── */
+  function lirePresencesNonSynchronisees() {
+    return new Promise(function(resolve, reject) {
+
+      if (!dbOffline) { resolve([]); return; }
+
+      var transaction = dbOffline.transaction(["presences_offline"], "readonly");
+      var tiroir      = transaction.objectStore("presences_offline");
+
+      /* getAll() = récupérer toutes les feuilles du tiroir */
+      var demande = tiroir.getAll();
+
+      demande.onsuccess = function() {
+        var toutes = demande.result || [];
+        /* Garder uniquement celles qui ne sont pas encore synchronisées */
+        var nonSync = toutes.filter(function(p) { return p.synced === false; });
+        console.log("Présences non synchronisées :", nonSync.length);
+        resolve(nonSync);
+      };
+
+      demande.onerror = function(e) {
+        console.error("Erreur lecture IndexedDB :", e.target.error);
+        reject(e.target.error);
+      };
+    });
+  }
+
+
+  /* ──────────────────────────────────────────────────────
+     ÉTAPE 4 — Marquer une présence comme synchronisée
+     Une fois envoyée à Supabase, on change synced = true.
+     C'est comme tamponner "ENVOYÉ" sur la feuille.
+  ────────────────────────────────────────────────────── */
+  function marquerCommeSynchronisee(id) {
+    return new Promise(function(resolve, reject) {
+
+      if (!dbOffline) { resolve(); return; }
+
+      var transaction = dbOffline.transaction(["presences_offline"], "readwrite");
+      var tiroir      = transaction.objectStore("presences_offline");
+
+      /* get(id) = retrouver la feuille par son numéro */
+      var lecture = tiroir.get(id);
+
+      lecture.onsuccess = function() {
+        var enreg = lecture.result;
+        if (!enreg) { resolve(); return; }
+
+        /* Changer synced à true et remettre la feuille à jour */
+        enreg.synced = true;
+        var maj = tiroir.put(enreg); /* put = remplacer */
+
+        maj.onsuccess = function() {
+          console.log("Présence marquée synchronisée :", id);
+          resolve();
+        };
+        maj.onerror = function(e) { reject(e.target.error); };
+      };
+
+      lecture.onerror = function(e) { reject(e.target.error); };
+    });
+  }
+
+
+  /* ──────────────────────────────────────────────────────
+     ÉTAPE 5 — Rafraîchir le compteur affiché
+     Compte combien de feuilles ont synced = false
+     et met à jour le chiffre dans l'interface.
+  ────────────────────────────────────────────────────── */
+  function rafraichirCompteurOffline() {
+    lirePresencesNonSynchronisees().then(function(nonSync) {
+      document.getElementById("offline-count").innerText = nonSync.length;
+    });
+  }
+
+
+  /* ──────────────────────────────────────────────────────
+     ÉTAPE 6 — SYNCHRONISER avec Supabase
+     C'est le gros bouton "Synchroniser".
+     On lit toutes les feuilles non envoyées,
+     on les envoie à Supabase une par une,
+     et on marque chacune comme synchronisée.
+     Anti-doublon : on vérifie que l'ID n'existe pas déjà.
+  ────────────────────────────────────────────────────── */
+  async function synchroniserPresences() {
+    var msgEl  = document.getElementById("sync-resultat");
+    var btnEl  = document.getElementById("btn-sync");
+
+    /* Vérifier qu'on est bien connecté à internet */
+    if (!navigator.onLine) {
+      msgEl.className = "text-xs p-2 rounded mb-3 bg-red-50 text-red-600 border border-red-200";
+      msgEl.innerText = "❌ Pas de connexion internet. Réessayez plus tard.";
+      msgEl.classList.remove("hidden");
+      return;
+    }
+
+    /* Désactiver le bouton pendant la sync pour éviter les double-clics */
+    btnEl.disabled  = true;
+    btnEl.innerText = "⏳ Synchronisation…";
+    msgEl.className = "text-xs p-2 rounded mb-3 bg-blue-50 text-blue-600 border border-blue-200";
+    msgEl.innerText = "Synchronisation en cours…";
+    msgEl.classList.remove("hidden");
+
+    try {
+      /* Lire toutes les présences en attente */
+      var nonSync = await lirePresencesNonSynchronisees();
+
+      if (nonSync.length === 0) {
+        msgEl.className = "text-xs p-2 rounded mb-3 bg-gray-50 text-gray-500 border border-gray-200";
+        msgEl.innerText = "ℹ️ Aucune présence en attente de synchronisation.";
+        btnEl.disabled  = false;
+        btnEl.innerText = "☁️ Synchroniser";
+        return;
+      }
+
+      var nbReussi = 0;
+      var nbEchec  = 0;
+
+      /* Envoyer chaque présence à Supabase */
+      for (var i = 0; i < nonSync.length; i++) {
+        var p = nonSync[i];
+
+        /* ── Anti-doublon : vérifier si cette présence existe déjà ──
+           On cherche une ligne avec le même étudiant_id ET le même timestamp */
+        var { data: existant } = await supabaseClient
+          .from("presences")
+          .select("id")
+          .eq("etudiant_id", p.etudiant_id)
+          .eq("date_seance",  p.timestamp.split("T")[0]) /* juste la date YYYY-MM-DD */
+          .limit(1);
+
+        if (existant && existant.length > 0) {
+          /* Déjà dans Supabase → juste marquer comme synchronisé */
+          console.log("Doublon évité pour :", p.nom);
+          await marquerCommeSynchronisee(p.id);
+          nbReussi++;
+          continue;
+        }
+
+        /* ── Insérer dans la table presences de Supabase ── */
+        var { error } = await supabaseClient
+          .from("presences")
+          .insert({
+            etudiant_id:  p.etudiant_id,
+            cours_id:     p.cours_id,    /* peut être null si pas sélectionné */
+            statut:       p.statut,      /* "present" */
+            date_seance:  p.timestamp.split("T")[0],         /* "2026-01-15" */
+            heure_debut:  p.timestamp.split("T")[1].slice(0,5) /* "08:30" */
+          });
+
+        if (error) {
+          console.error("Erreur insert Supabase :", error.message);
+          nbEchec++;
+        } else {
+          /* Succès → tamponner "ENVOYÉ" sur la feuille IndexedDB */
+          await marquerCommeSynchronisee(p.id);
+          nbReussi++;
+          console.log("Synchronisé :", p.nom);
+        }
+      }
+
+      /* Afficher le résultat final */
+      if (nbEchec === 0) {
+        msgEl.className = "text-xs p-2 rounded mb-3 bg-green-50 text-green-700 border border-green-200";
+        msgEl.innerText = "✅ " + nbReussi + " présence(s) synchronisée(s) avec succès !";
+      } else {
+        msgEl.className = "text-xs p-2 rounded mb-3 bg-yellow-50 text-yellow-700 border border-yellow-200";
+        msgEl.innerText = "⚠️ " + nbReussi + " réussie(s), " + nbEchec + " échouée(s).";
+      }
+
+      /* Rafraîchir le compteur */
+      rafraichirCompteurOffline();
+
+    } catch(err) {
+      console.error("Erreur synchronisation :", err);
+      msgEl.className = "text-xs p-2 rounded mb-3 bg-red-50 text-red-600 border border-red-200";
+      msgEl.innerText = "❌ Erreur : " + err.message;
+    }
+
+    /* Réactiver le bouton */
+    btnEl.disabled  = false;
+    btnEl.innerText = "☁️ Synchroniser";
+  }
+
+
+  /* ──────────────────────────────────────────────────────
+     ÉTAPE 7 — Indicateur ONLINE / OFFLINE
+     Le navigateur nous dit automatiquement si internet
+     est disponible via navigator.onLine.
+     On écoute aussi les événements "online" et "offline".
+  ────────────────────────────────────────────────────── */
+  function mettreAJourIndicateur() {
+    var el = document.getElementById("indicateur-connexion");
+    if (!el) return; /* l'élément n'existe que dans le dashboard prof */
+
+    if (navigator.onLine) {
+      el.innerText   = "🟢 ONLINE";
+      el.className   = "text-xs font-bold px-3 py-1 rounded-full bg-green-100 text-green-700";
+    } else {
+      el.innerText   = "🔴 OFFLINE";
+      el.className   = "text-xs font-bold px-3 py-1 rounded-full bg-red-100 text-red-600";
+    }
+  }
+
+  /* Écouter quand internet revient ou part */
+  window.addEventListener("online", async function() {
+
+  console.log("Internet revenu !");
+
+  mettreAJourIndicateur();
+
+  /* Rafraîchir le compteur */
+  rafraichirCompteurOffline();
+
+  /* Synchronisation automatique */
+  try {
+    var nonSync = await lirePresencesNonSynchronisees();
+
+    if (nonSync.length > 0) {
+
+      console.log("Synchronisation automatique...");
+
+      var msgEl = document.getElementById("sync-resultat");
+
+      msgEl.className =
+        "text-xs p-2 rounded mb-3 bg-blue-50 text-blue-600 border border-blue-200";
+
+      msgEl.innerText =
+        "🌐 Internet détecté — synchronisation automatique...";
+
+      msgEl.classList.remove("hidden");
+
+      await synchroniserPresences();
+    }
+
+  } catch(err) {
+    console.error("Erreur auto-sync :", err);
+  }
+});
+
+
+  /* ╔══════════════════════════════════════════════════════════════╗
+     ║              PWA — APPLICATION INSTALLABLE                  ║
+     ║                                                             ║
+     ║  3 étapes pour transformer le site en vraie app :           ║
+     ║  1. Enregistrer le Service Worker (assistant en arrière-plan)║
+     ║  2. Écouter beforeinstallprompt (proposition d'installation) ║
+     ║  3. Déclencher l'installation quand l'user clique            ║
+     ╚══════════════════════════════════════════════════════════════╝ */
+
+
+  /* ──────────────────────────────────────────────────────────────
+     ÉTAPE PWA 1 — Enregistrer le Service Worker
+     On vérifie d'abord que le navigateur supporte les SW
+     (tous les navigateurs modernes le font).
+     Le SW doit être dans un fichier séparé service-worker.js.
+  ────────────────────────────────────────────────────────────── */
+  if ("serviceWorker" in navigator) {
+    /* Attendre que la page soit entièrement chargée avant d'enregistrer */
+    window.addEventListener("load", function() {
+
+      navigator.serviceWorker.register("./service-worker.js")
+        .then(function(registration) {
+          console.log("[PWA] Service Worker enregistré ✅ :", registration.scope);
+
+          /* Si une nouvelle version du SW est disponible → l'activer */
+          registration.addEventListener("updatefound", function() {
+            console.log("[PWA] Nouvelle version du Service Worker disponible !");
+          });
+        })
+        .catch(function(erreur) {
+          /* Peut arriver si le fichier service-worker.js est absent
+             ou si on est sur un protocole non sécurisé (http:// sans localhost) */
+          console.error("[PWA] Erreur enregistrement SW :", erreur.message);
+        });
+    });
+  } else {
+    console.warn("[PWA] Service Worker non supporté par ce navigateur.");
+  }
+
+
+  /* ──────────────────────────────────────────────────────────────
+     ÉTAPE PWA 2 — Capturer l'événement beforeinstallprompt
+     Cet événement est déclenché automatiquement par le navigateur
+     quand il détecte que l'app peut être installée.
+     On "retient" l'événement pour l'utiliser plus tard au clic.
+  ────────────────────────────────────────────────────────────── */
+  var evenementInstall = null; /* on stocke l'événement ici */
+
+  window.addEventListener("beforeinstallprompt", function(event) {
+    console.log("[PWA] App installable détectée !");
+
+    /* Empêcher le navigateur d'afficher sa propre popup automatique */
+    event.preventDefault();
+
+    /* Garder l'événement pour l'utiliser quand l'user clique */
+    evenementInstall = event;
+
+    /* ── Afficher notre bouton d'installation personnalisé ── */
+    var barre = document.getElementById("pwa-install-bar");
+    barre.classList.remove("hidden");
+    document.getElementById("pwa-install-texte").innerText =
+      "Installer UniPass BI sur votre appareil";
+    document.getElementById("btn-installer").style.display = "inline-block";
+  });
+
+
+  /* ──────────────────────────────────────────────────────────────
+     ÉTAPE PWA 3 — Fonction d'installation
+     Appelée quand l'utilisateur clique sur "Installer".
+     Déclenche la popup native d'installation du navigateur.
+  ────────────────────────────────────────────────────────────── */
+  function installerPWA() {
+
+    /* ── CAS 1 : Android / Chrome / Edge ──
+       On a l'événement beforeinstallprompt → on l'utilise */
+    if (evenementInstall) {
+      evenementInstall.prompt(); /* affiche la popup d'installation */
+
+      /* Attendre la réponse de l'utilisateur */
+      evenementInstall.userChoice.then(function(choix) {
+        if (choix.outcome === "accepted") {
+          console.log("[PWA] Utilisateur a accepté l'installation ✅");
+          document.getElementById("pwa-install-bar").classList.add("hidden");
+        } else {
+          console.log("[PWA] Utilisateur a refusé l'installation");
+        }
+        evenementInstall = null; /* réinitialiser après usage */
+      });
+
+    /* ── CAS 2 : iPhone / iPad (iOS / Safari) ──
+       iOS ne supporte pas beforeinstallprompt.
+       On affiche des instructions manuelles. */
+    } else if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {
+      alert(
+  "Pour installer UniPass BI sur iPhone :\n\n" +
+  "1. Appuyez sur l'icône Partager\n" +
+  "2. Appuyez sur 'Sur l'écran d'accueil'\n" +
+  "3. Appuyez sur Ajouter\n\n" +
+  "L'application apparaîtra sur votre écran d'accueil."
+);
+
+    /* ── CAS 3 : Navigateur non compatible ── */
+    } else {
+      alert(
+  "Pour installer UniPass BI :\n\n" +
+  "• Chrome/Edge : Menu → Installer l'application\n" +
+  "• Safari iPhone : Partager → Sur l'écran d'accueil"
+);
+    }
+  }
+
+
+  /* ──────────────────────────────────────────────────────────────
+     ÉTAPE PWA 4 — Détecter quand l'app est déjà installée
+     Si l'user a déjà installé l'app, on masque le bouton.
+  ────────────────────────────────────────────────────────────── */
+  window.addEventListener("appinstalled", function() {
+    console.log("[PWA] Application installée avec succès !");
+    document.getElementById("pwa-install-bar").classList.add("hidden");
+    evenementInstall = null;
+  });
+
+
+  /* ──────────────────────────────────────────────────────────────
+     ÉTAPE PWA 5 — Détecter iOS pour afficher le bouton quand même
+     Sur iOS, beforeinstallprompt ne se déclenche jamais.
+     On détecte iOS et on affiche le bouton avec instructions.
+  ────────────────────────────────────────────────────────────── */
+  (function detecterIOS() {
+    var estIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+    /* Vérifier que l'app n'est PAS déjà en mode standalone (déjà installée) */
+    var dejaInstalle = window.navigator.standalone === true;
+
+    if (estIOS && !dejaInstalle) {
+      var barre = document.getElementById("pwa-install-bar");
+      barre.classList.remove("hidden");
+      document.getElementById("pwa-install-texte").innerText =
+        "Ajouter à l'écran d'accueil (iPhone)";
+    }
+  })();
+
+
+  /* ──────────────────────────────────────────────────────────────
+     ÉTAPE PWA 6 — Bannière "Mode hors ligne actif"
+     Quand le navigateur perd la connexion, on affiche une
+     notification discrète en haut de l'écran.
+  ────────────────────────────────────────────────────────────── */
+
+  /* Créer la bannière offline dynamiquement */
+  var bannierOffline = document.createElement("div");
+  bannierOffline.id = "banniere-offline";
+  bannierOffline.style.cssText = [
+    "position:fixed",
+    "top:0",
+    "left:0",
+    "right:0",
+    "z-index:9999",
+    "background:#dc2626",
+    "color:white",
+    "text-align:center",
+    "font-size:0.8rem",
+    "font-weight:600",
+    "padding:6px",
+    "display:none",
+    "letter-spacing:0.05em"
+  ].join(";");
+  bannierOffline.innerText = "🔴 MODE HORS LIGNE ACTIF — Les données sont sauvegardées localement";
+  document.body.appendChild(bannierOffline);
+
+  /* Afficher / masquer la bannière selon la connexion */
+  function majBanniereOffline() {
+    bannierOffline.style.display = navigator.onLine ? "none" : "block";
+  }
+
+  /* Écouter les changements de connexion */
+  window.addEventListener("online",  majBanniereOffline);
+  window.addEventListener("offline", majBanniereOffline);
+
+  /* Vérifier au chargement */
+  majBanniereOffline();
+
+  </script>
+
+</body>
+</html>
